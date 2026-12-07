@@ -63,6 +63,7 @@ async function main() {
         persona,
         description,
         ocrResults.map((r) => r.text),
+        screenshotFiles,
       ),
     ),
   );

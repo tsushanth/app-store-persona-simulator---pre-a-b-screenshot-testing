@@ -1,4 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import type { Persona } from "./personas.js";
 
 export interface PersonaSimulationResult {
@@ -11,10 +13,52 @@ export interface PersonaSimulationResult {
 
 const MODEL = "claude-sonnet-4-5";
 
+// Anthropic API limit is 5 MB per image (applied to the base64-encoded data).
+export const MAX_IMAGE_BASE64_BYTES = 5 * 1024 * 1024;
+
+export type ImageMediaType = "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+
+export function mediaTypeForFile(file: string): ImageMediaType | null {
+  switch (path.extname(file).toLowerCase()) {
+    case ".png":
+      return "image/png";
+    case ".jpg":
+    case ".jpeg":
+      return "image/jpeg";
+    case ".webp":
+      return "image/webp";
+    case ".gif":
+      return "image/gif";
+    default:
+      return null;
+  }
+}
+
+async function loadImageBlocks(
+  screenshotFiles: string[],
+): Promise<Anthropic.ImageBlockParam[]> {
+  const blocks: Anthropic.ImageBlockParam[] = [];
+  for (const file of screenshotFiles) {
+    const mediaType = mediaTypeForFile(file);
+    if (!mediaType) {
+      console.warn(`Skipping image upload for ${file}: unsupported file type (OCR text only).`);
+      continue;
+    }
+    const data = (await readFile(file)).toString("base64");
+    if (data.length > MAX_IMAGE_BASE64_BYTES) {
+      console.warn(`Skipping image upload for ${file}: exceeds 5 MB API limit (OCR text only).`);
+      continue;
+    }
+    blocks.push({ type: "image", source: { type: "base64", media_type: mediaType, data } });
+  }
+  return blocks;
+}
+
 function buildPrompt(
   persona: Persona,
   description: string,
   ocrTexts: string[],
+  imageCount: number,
 ): string {
   const screenshotText = ocrTexts
     .map((text, i) => `Screenshot ${i + 1} OCR text:\n"""${text || "(no text detected)"}"""`)
@@ -24,7 +68,11 @@ function buildPrompt(
 Voice/attitude: ${persona.voice}
 What this persona cares about most: ${persona.priorities.join("; ")}
 
-You are looking at an App Store listing. Here is the app's description:
+You are looking at an App Store listing.${
+    imageCount > 0
+      ? ` ${imageCount} of its screenshot image(s) are attached above, in order; judge their visual layout, colours, polish and clarity as a shopper would.`
+      : ""
+  } Here is the app's description:
 """${description}"""
 
 Here is the text visible in the app's screenshots (extracted via OCR, so it reflects what
@@ -62,11 +110,24 @@ export async function simulatePersona(
   persona: Persona,
   description: string,
   ocrTexts: string[],
+  screenshotFiles: string[] = [],
 ): Promise<PersonaSimulationResult> {
+  const imageBlocks = await loadImageBlocks(screenshotFiles);
   const message = await client.messages.create({
     model: MODEL,
     max_tokens: 1024,
-    messages: [{ role: "user", content: buildPrompt(persona, description, ocrTexts) }],
+    messages: [
+      {
+        role: "user",
+        content: [
+          ...imageBlocks,
+          {
+            type: "text",
+            text: buildPrompt(persona, description, ocrTexts, imageBlocks.length),
+          },
+        ],
+      },
+    ],
   });
 
   const textBlock = message.content.find((block) => block.type === "text");
