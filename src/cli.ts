@@ -3,7 +3,7 @@ import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 
-import { PERSONAS } from "./personas.js";
+import { PERSONAS, parsePersonas, type Persona } from "./personas.js";
 import { ocrScreenshots } from "./ocr.js";
 import { analyzeKeywordDensity } from "./keywordDensity.js";
 import { simulatePersona } from "./simulate.js";
@@ -25,10 +25,29 @@ async function main() {
   program
     .requiredOption("--screenshots <dir>", "directory of screenshot images")
     .requiredOption("--description <file>", "path to a text file with the App Store description")
-    .requiredOption("--out <file>", "path to write the generated Markdown report");
+    .requiredOption("--out <file>", "path to write the generated Markdown report")
+    .option("--personas <file>", "JSON file with custom personas (replaces the built-in ones)");
 
   program.parse(process.argv);
-  const opts = program.opts<{ screenshots: string; description: string; out: string }>();
+  const opts = program.opts<{
+    screenshots: string;
+    description: string;
+    out: string;
+    personas?: string;
+  }>();
+
+  let personas: Persona[] = PERSONAS;
+  if (opts.personas) {
+    try {
+      personas = parsePersonas(JSON.parse(await readFile(opts.personas, "utf-8")));
+    } catch (err) {
+      console.error(`Invalid --personas file ${opts.personas}: ${(err as Error).message}`);
+      process.exit(1);
+    }
+    if (personas.length > 8) {
+      console.warn(`Warning: ${personas.length} personas means ${personas.length} API calls per run.`);
+    }
+  }
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
@@ -55,10 +74,10 @@ async function main() {
     ocrResults.map((r) => r.text),
   );
 
-  console.log(`Simulating ${PERSONAS.length} personas via Claude...`);
+  console.log(`Simulating ${personas.length} personas via Claude...`);
   const client = new Anthropic({ apiKey });
   const settled = await Promise.allSettled(
-    PERSONAS.map((persona) =>
+    personas.map((persona) =>
       simulatePersona(
         client,
         persona,
@@ -76,8 +95,8 @@ async function main() {
     } else {
       const reason =
         outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason);
-      failures.push({ persona: PERSONAS[i].name, reason });
-      console.error(`Persona "${PERSONAS[i].name}" failed: ${reason}`);
+      failures.push({ persona: personas[i].name, reason });
+      console.error(`Persona "${personas[i].name}" failed: ${reason}`);
     }
   });
 

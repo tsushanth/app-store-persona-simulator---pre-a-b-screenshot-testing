@@ -36,3 +36,34 @@ export const PERSONAS: Persona[] = [
     ],
   },
 ];
+
+/**
+ * Validates untrusted JSON (e.g. from a --personas file) and returns it as a
+ * Persona list. Throws an error naming the offending entry index otherwise.
+ */
+export function parsePersonas(json: unknown): Persona[] {
+  if (!Array.isArray(json) || json.length === 0) {
+    throw new Error("Personas must be a non-empty JSON array");
+  }
+  return json.map((entry, i) => {
+    const where = `Persona entry ${i}`;
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      throw new Error(`${where} must be an object`);
+    }
+    const { name, voice, priorities } = entry as Record<string, unknown>;
+    if (typeof name !== "string" || name.trim() === "") {
+      throw new Error(`${where} must have a non-empty string "name"`);
+    }
+    if (typeof voice !== "string") {
+      throw new Error(`${where} ("${name}") must have a string "voice"`);
+    }
+    if (
+      !Array.isArray(priorities) ||
+      priorities.length === 0 ||
+      !priorities.every((p) => typeof p === "string" && p.trim() !== "")
+    ) {
+      throw new Error(`${where} ("${name}") must have a non-empty string array "priorities"`);
+    }
+    return { name, voice, priorities: [...priorities] };
+  });
+}
