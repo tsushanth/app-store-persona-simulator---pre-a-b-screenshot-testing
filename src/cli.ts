@@ -6,8 +6,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { PERSONAS } from "./personas.js";
 import { ocrScreenshots } from "./ocr.js";
 import { analyzeKeywordDensity } from "./keywordDensity.js";
-import { simulatePersona } from "./simulate.js";
-import { buildReport } from "./report.js";
+import { simulatePersona, type PersonaSimulationResult } from "./simulate.js";
+import { buildReport, type PersonaFailure } from "./report.js";
 
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 
@@ -56,7 +56,7 @@ async function main() {
 
   console.log(`Simulating ${PERSONAS.length} personas via Claude...`);
   const client = new Anthropic({ apiKey });
-  const personaResults = await Promise.all(
+  const settled = await Promise.allSettled(
     PERSONAS.map((persona) =>
       simulatePersona(
         client,
@@ -67,11 +67,27 @@ async function main() {
     ),
   );
 
-  const report = buildReport(description, ocrResults, keywordReport, personaResults);
+  const personaResults: PersonaSimulationResult[] = [];
+  const failures: PersonaFailure[] = [];
+  settled.forEach((result, i) => {
+    if (result.status === "fulfilled") {
+      personaResults.push(result.value);
+    } else {
+      const reason = result.reason instanceof Error ? result.reason.message : String(result.reason);
+      failures.push({ persona: PERSONAS[i].name, reason });
+      console.error(`Persona "${PERSONAS[i].name}" failed to simulate: ${reason}`);
+    }
+  });
+
+  const report = buildReport(description, ocrResults, keywordReport, personaResults, failures);
 
   await mkdir(path.dirname(opts.out), { recursive: true });
   await writeFile(opts.out, report, "utf-8");
   console.log(`Report written to ${opts.out}`);
+  if (personaResults.length === 0) {
+    console.error("Every persona simulation failed.");
+    process.exit(1);
+  }
 }
 
 main().catch((err) => {

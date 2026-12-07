@@ -42,3 +42,29 @@ test("buildReport lists personas in ranked order in the ranking section", () => 
   assert.ok(highIndex < midIndex);
   assert.ok(midIndex < lowIndex);
 });
+
+test("buildReport renders a failures section near the top when personas failed", () => {
+  const report = buildReport(
+    "A sample description",
+    [{ file: "shot1.png", text: "some text" }],
+    { descriptionKeywords: [], matched: [], missing: [], coverageRatio: 0 },
+    [fakeResult("Survivor", 7)],
+    [{ persona: "Skeptic", reason: "429 rate limited\nretry later" }],
+  );
+
+  const failuresStart = report.indexOf("## Personas that failed to simulate");
+  assert.ok(failuresStart !== -1);
+  assert.ok(failuresStart < report.indexOf("## Persona ranking"));
+  assert.ok(report.includes("- **Skeptic**: 429 rate limited retry later"));
+  assert.ok(report.includes("1. **Survivor**"));
+});
+
+test("buildReport omits the failures section when nothing failed", () => {
+  const report = buildReport(
+    "A sample description",
+    [],
+    { descriptionKeywords: [], matched: [], missing: [], coverageRatio: 0 },
+    [fakeResult("A", 5)],
+  );
+  assert.ok(!report.includes("failed to simulate"));
+});
