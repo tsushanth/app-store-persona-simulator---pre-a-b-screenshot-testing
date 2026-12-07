@@ -57,7 +57,33 @@ function parseResponse(raw: string, personaName: string): PersonaSimulationResul
   };
 }
 
+const RETRY_DELAY_MS = 2000;
+
+function isRetryable(err: unknown): boolean {
+  // Parse failures and transient API errors get one more try; other 4xx errors would just fail again.
+  if (err instanceof Anthropic.APIError) {
+    const status = err.status;
+    return status === undefined || status === 408 || status === 409 || status === 429 || status >= 500;
+  }
+  return true;
+}
+
 export async function simulatePersona(
+  client: Anthropic,
+  persona: Persona,
+  description: string,
+  ocrTexts: string[],
+): Promise<PersonaSimulationResult> {
+  try {
+    return await simulateOnce(client, persona, description, ocrTexts);
+  } catch (err) {
+    if (!isRetryable(err)) throw err;
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    return simulateOnce(client, persona, description, ocrTexts);
+  }
+}
+
+async function simulateOnce(
   client: Anthropic,
   persona: Persona,
   description: string,
