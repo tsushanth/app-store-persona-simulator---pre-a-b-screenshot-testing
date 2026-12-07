@@ -2,6 +2,16 @@ import type { PersonaSimulationResult } from "./simulate.js";
 import type { ScreenshotOcrResult } from "./ocr.js";
 import type { KeywordDensityReport } from "./keywordDensity.js";
 
+export interface PersonaFailure {
+  persona: string;
+  reason: string;
+}
+
+function oneLine(text: string, max = 200): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+}
+
 export function rankByInstallIntent(
   results: PersonaSimulationResult[],
 ): PersonaSimulationResult[] {
@@ -13,6 +23,7 @@ export function buildReport(
   ocrResults: ScreenshotOcrResult[],
   keywordReport: KeywordDensityReport,
   personaResults: PersonaSimulationResult[],
+  failures: PersonaFailure[] = [],
 ): string {
   const ranked = rankByInstallIntent(personaResults);
   const lines: string[] = [];
@@ -21,6 +32,19 @@ export function buildReport(
   lines.push("");
   lines.push(`Generated: ${new Date().toISOString()}`);
   lines.push("");
+
+  if (failures.length > 0) {
+    lines.push("## Personas that failed to simulate");
+    lines.push("");
+    lines.push(
+      `> **Partial report:** ${failures.length} persona(s) failed and are not included in the ranking below.`,
+    );
+    lines.push("");
+    for (const f of failures) {
+      lines.push(`- **${f.persona}** — ${oneLine(f.reason)}`);
+    }
+    lines.push("");
+  }
 
   lines.push("## Input description");
   lines.push("");
