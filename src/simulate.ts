@@ -40,7 +40,27 @@ Respond ONLY with a JSON object (no markdown fences, no extra prose) with exactl
 }`;
 }
 
-function parseResponse(raw: string, personaName: string): PersonaSimulationResult {
+/**
+ * Reads an install-intent score from a model reply value. Accepts numbers or
+ * numeric strings (including a leading number, e.g. "7/10"), rounds to an
+ * integer and clamps to 1-10. Returns null when no number can be read.
+ */
+export function normalizeScore(value: unknown): number | null {
+  let num: number;
+  if (typeof value === "number") {
+    num = value;
+  } else if (typeof value === "string") {
+    const match = value.match(/^\s*(-?\d+(?:\.\d+)?)/);
+    if (!match) return null;
+    num = Number(match[1]);
+  } else {
+    return null;
+  }
+  if (!Number.isFinite(num)) return null;
+  return Math.min(10, Math.max(1, Math.round(num)));
+}
+
+export function parseResponse(raw: string, personaName: string): PersonaSimulationResult {
   const jsonMatch = raw.match(/\{[\s\S]*\}/);
   if (!jsonMatch) {
     throw new Error(
@@ -48,12 +68,18 @@ function parseResponse(raw: string, personaName: string): PersonaSimulationResul
     );
   }
   const parsed = JSON.parse(jsonMatch[0]);
+  const installIntentScore = normalizeScore(parsed.installIntentScore);
+  if (installIntentScore === null) {
+    throw new Error(
+      `Invalid installIntentScore in Claude's response for persona "${personaName}": ${JSON.stringify(parsed.installIntentScore)}`,
+    );
+  }
   return {
     persona: personaName,
     critique: String(parsed.critique ?? "").trim(),
     rewrittenHeadline: String(parsed.rewrittenHeadline ?? "").trim(),
     visualVariantSuggestion: String(parsed.visualVariantSuggestion ?? "").trim(),
-    installIntentScore: Number(parsed.installIntentScore ?? 0),
+    installIntentScore,
   };
 }
 
