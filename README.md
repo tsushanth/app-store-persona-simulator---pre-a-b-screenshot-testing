@@ -67,6 +67,24 @@ Then open `out/report.md`.
 To try it on your own app, point `--screenshots` at a folder of your own PNG/JPG
 screenshots and `--description` at a text file with your real App Store description.
 
+### Custom personas
+
+The built-in personas may not match your audience. Pass `--personas ./personas.json`
+to simulate only the personas in that file instead. Each entry needs a non-empty
+`name`, a `voice` string and a non-empty `priorities` string array:
+
+```json
+[
+  {
+    "name": "Stressed Professional",
+    "voice": "Tired, skeptical of wellness fads, wants calm in five minutes or less.",
+    "priorities": ["quick sessions", "no guilt-trip streaks", "privacy"]
+  }
+]
+```
+
+Each persona is one API call, so the CLI warns when there are more than 8.
+
 ## Tests
 
 Pure-logic unit tests (no network calls, no API key needed):
