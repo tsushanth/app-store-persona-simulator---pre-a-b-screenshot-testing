@@ -8,7 +8,7 @@ import { ocrScreenshots } from "./ocr.js";
 import { analyzeKeywordDensity } from "./keywordDensity.js";
 import { simulatePersona } from "./simulate.js";
 import type { PersonaSimulationResult } from "./simulate.js";
-import { buildReport, type PersonaFailure } from "./report.js";
+import { buildReport, buildJsonReport, type PersonaFailure } from "./report.js";
 
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 
@@ -26,7 +26,8 @@ async function main() {
     .requiredOption("--screenshots <dir>", "directory of screenshot images")
     .requiredOption("--description <file>", "path to a text file with the App Store description")
     .requiredOption("--out <file>", "path to write the generated Markdown report")
-    .option("--personas <file>", "JSON file with custom personas (replaces the built-in ones)");
+    .option("--personas <file>", "JSON file with custom personas (replaces the built-in ones)")
+    .option("--json <file>", "optional path to also write machine-readable JSON results");
 
   program.parse(process.argv);
   const opts = program.opts<{
@@ -34,6 +35,7 @@ async function main() {
     description: string;
     out: string;
     personas?: string;
+    json?: string;
   }>();
 
   let personas: Persona[] = PERSONAS;
@@ -110,6 +112,13 @@ async function main() {
   await mkdir(path.dirname(opts.out), { recursive: true });
   await writeFile(opts.out, report, "utf-8");
   console.log(`Report written to ${opts.out}`);
+
+  if (opts.json) {
+    const jsonReport = buildJsonReport(description, ocrResults, keywordReport, personaResults);
+    await mkdir(path.dirname(opts.json), { recursive: true });
+    await writeFile(opts.json, JSON.stringify(jsonReport, null, 2) + "\n", "utf-8");
+    console.log(`JSON results written to ${opts.json}`);
+  }
 }
 
 main().catch((err) => {
