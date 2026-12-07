@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import type { Persona } from "./personas.js";
 
@@ -11,10 +13,52 @@ export interface PersonaSimulationResult {
 
 const MODEL = "claude-sonnet-4-5";
 
+// The API rejects images whose base64 payload exceeds 5 MB.
+const MAX_IMAGE_BASE64_BYTES = 5 * 1024 * 1024;
+
+export type ImageMediaType = "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+
+export function imageMediaType(filePath: string): ImageMediaType | null {
+  switch (path.extname(filePath).toLowerCase()) {
+    case ".png":
+      return "image/png";
+    case ".jpg":
+    case ".jpeg":
+      return "image/jpeg";
+    case ".webp":
+      return "image/webp";
+    case ".gif":
+      return "image/gif";
+    default:
+      return null;
+  }
+}
+
+async function buildImageBlocks(
+  screenshotFiles: string[],
+): Promise<Anthropic.ImageBlockParam[]> {
+  const blocks: Anthropic.ImageBlockParam[] = [];
+  for (const file of screenshotFiles) {
+    const mediaType = imageMediaType(file);
+    if (!mediaType) {
+      console.warn(`Skipping image upload for ${file}: unsupported type; using OCR text only.`);
+      continue;
+    }
+    const data = (await readFile(file)).toString("base64");
+    if (data.length > MAX_IMAGE_BASE64_BYTES) {
+      console.warn(`Skipping image upload for ${file}: over the 5 MB API limit; using OCR text only.`);
+      continue;
+    }
+    blocks.push({ type: "image", source: { type: "base64", media_type: mediaType, data } });
+  }
+  return blocks;
+}
+
 function buildPrompt(
   persona: Persona,
   description: string,
   ocrTexts: string[],
+  attachedImageCount: number,
 ): string {
   const screenshotText = ocrTexts
     .map((text, i) => `Screenshot ${i + 1} OCR text:\n"""${text || "(no text detected)"}"""`)
@@ -27,7 +71,11 @@ What this persona cares about most: ${persona.priorities.join("; ")}
 You are looking at an App Store listing. Here is the app's description:
 """${description}"""
 
-Here is the text visible in the app's screenshots (extracted via OCR, so it reflects what
+${
+  attachedImageCount > 0
+    ? `${attachedImageCount} of the app's ${ocrTexts.length} screenshot image(s) are attached above, in order. Judge their visuals (layout, colours, clutter, polish) directly.\n\n`
+    : ""
+}Here is the text visible in the app's screenshots (extracted via OCR, so it reflects what
 Apple's screenshot text indexing would also pick up):
 ${screenshotText}
 
@@ -62,11 +110,21 @@ export async function simulatePersona(
   persona: Persona,
   description: string,
   ocrTexts: string[],
+  screenshotFiles: string[] = [],
 ): Promise<PersonaSimulationResult> {
+  const imageBlocks = await buildImageBlocks(screenshotFiles);
   const message = await client.messages.create({
     model: MODEL,
     max_tokens: 1024,
-    messages: [{ role: "user", content: buildPrompt(persona, description, ocrTexts) }],
+    messages: [
+      {
+        role: "user",
+        content: [
+          ...imageBlocks,
+          { type: "text", text: buildPrompt(persona, description, ocrTexts, imageBlocks.length) },
+        ],
+      },
+    ],
   });
 
   const textBlock = message.content.find((block) => block.type === "text");
