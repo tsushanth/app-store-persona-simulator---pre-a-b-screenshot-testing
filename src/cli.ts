@@ -7,7 +7,7 @@ import { PERSONAS } from "./personas.js";
 import { ocrScreenshots } from "./ocr.js";
 import { analyzeKeywordDensity } from "./keywordDensity.js";
 import { simulatePersona } from "./simulate.js";
-import { buildReport } from "./report.js";
+import { buildReport, buildJsonReport } from "./report.js";
 
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 
@@ -24,10 +24,16 @@ async function main() {
   program
     .requiredOption("--screenshots <dir>", "directory of screenshot images")
     .requiredOption("--description <file>", "path to a text file with the App Store description")
-    .requiredOption("--out <file>", "path to write the generated Markdown report");
+    .requiredOption("--out <file>", "path to write the generated Markdown report")
+    .option("--json <file>", "optional path to also write machine-readable JSON results");
 
   program.parse(process.argv);
-  const opts = program.opts<{ screenshots: string; description: string; out: string }>();
+  const opts = program.opts<{
+    screenshots: string;
+    description: string;
+    out: string;
+    json?: string;
+  }>();
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
@@ -72,6 +78,13 @@ async function main() {
   await mkdir(path.dirname(opts.out), { recursive: true });
   await writeFile(opts.out, report, "utf-8");
   console.log(`Report written to ${opts.out}`);
+
+  if (opts.json) {
+    const jsonReport = buildJsonReport(description, ocrResults, keywordReport, personaResults);
+    await mkdir(path.dirname(opts.json), { recursive: true });
+    await writeFile(opts.json, JSON.stringify(jsonReport, null, 2) + "\n", "utf-8");
+    console.log(`JSON results written to ${opts.json}`);
+  }
 }
 
 main().catch((err) => {

@@ -8,6 +8,33 @@ export function rankByInstallIntent(
   return [...results].sort((a, b) => b.installIntentScore - a.installIntentScore);
 }
 
+export const JSON_REPORT_SCHEMA_VERSION = 1;
+
+export interface JsonReport {
+  schemaVersion: number;
+  generatedAt: string;
+  description: string;
+  personas: PersonaSimulationResult[];
+  keywordCoverage: KeywordDensityReport;
+  ocr: ScreenshotOcrResult[];
+}
+
+export function buildJsonReport(
+  description: string,
+  ocrResults: ScreenshotOcrResult[],
+  keywordReport: KeywordDensityReport,
+  personaResults: PersonaSimulationResult[],
+): JsonReport {
+  return {
+    schemaVersion: JSON_REPORT_SCHEMA_VERSION,
+    generatedAt: new Date().toISOString(),
+    description: description.trim(),
+    personas: rankByInstallIntent(personaResults),
+    keywordCoverage: keywordReport,
+    ocr: ocrResults,
+  };
+}
+
 export function buildReport(
   description: string,
   ocrResults: ScreenshotOcrResult[],
