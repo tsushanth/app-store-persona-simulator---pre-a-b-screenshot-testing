@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rankByInstallIntent, buildReport } from "./report.js";
+import { rankByInstallIntent, buildReport, buildJsonReport } from "./report.js";
 import type { PersonaSimulationResult } from "./simulate.js";
 
 function fakeResult(persona: string, score: number): PersonaSimulationResult {
@@ -41,4 +41,32 @@ test("buildReport lists personas in ranked order in the ranking section", () => 
 
   assert.ok(highIndex < midIndex);
   assert.ok(midIndex < lowIndex);
+});
+
+test("buildJsonReport ranks personas and includes keyword coverage", () => {
+  const results = [fakeResult("Low", 2), fakeResult("High", 8), fakeResult("Mid", 5)];
+  const keywordReport = {
+    descriptionKeywords: ["sample", "text"],
+    matched: [{ keyword: "text", occurrences: 1 }],
+    missing: ["sample"],
+    coverageRatio: 0.5,
+  };
+  const json = buildJsonReport(
+    "A sample description",
+    [{ file: "shot1.png", text: "some text" }],
+    keywordReport,
+    results,
+  );
+
+  assert.equal(json.schemaVersion, 1);
+  assert.ok(!Number.isNaN(Date.parse(json.generatedAt)));
+  assert.deepEqual(
+    json.personas.map((p) => p.persona),
+    ["High", "Mid", "Low"],
+  );
+  assert.equal(json.keywordCoverage.coverageRatio, 0.5);
+  assert.deepEqual(json.keywordCoverage.matched, [{ keyword: "text", occurrences: 1 }]);
+  assert.deepEqual(json.keywordCoverage.missing, ["sample"]);
+  assert.deepEqual(json.ocr, [{ file: "shot1.png", text: "some text" }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(json)), json);
 });

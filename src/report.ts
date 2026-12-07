@@ -87,3 +87,31 @@ export function buildReport(
 
   return lines.join("\n");
 }
+
+/** Bump when the JSON report shape changes in a way that could break consumers. */
+export const JSON_REPORT_SCHEMA_VERSION = 1;
+
+export interface JsonReport {
+  schemaVersion: number;
+  generatedAt: string;
+  description: string;
+  personas: PersonaSimulationResult[];
+  keywordCoverage: KeywordDensityReport;
+  ocr: ScreenshotOcrResult[];
+}
+
+export function buildJsonReport(
+  description: string,
+  ocrResults: ScreenshotOcrResult[],
+  keywordReport: KeywordDensityReport,
+  personaResults: PersonaSimulationResult[],
+): JsonReport {
+  return {
+    schemaVersion: JSON_REPORT_SCHEMA_VERSION,
+    generatedAt: new Date().toISOString(),
+    description,
+    personas: rankByInstallIntent(personaResults),
+    keywordCoverage: keywordReport,
+    ocr: ocrResults,
+  };
+}
