@@ -60,6 +60,15 @@ export function buildReport(
   });
   lines.push("");
 
+  lines.push("## First screenshot check");
+  lines.push("");
+  lines.push("_Would Screenshot 1 alone, as seen in search results, stop this persona from scrolling?_");
+  lines.push("");
+  for (const r of ranked) {
+    lines.push(`- **${r.persona}** — ${oneLine(r.firstScreenshotVerdict, 300) || "(no verdict given)"}`);
+  }
+  lines.push("");
+
   lines.push("## Persona critiques");
   lines.push("");
   for (const r of ranked) {

@@ -10,8 +10,30 @@ function fakeResult(persona: string, score: number): PersonaSimulationResult {
     rewrittenHeadline: `${persona} headline`,
     visualVariantSuggestion: `${persona} variant`,
     installIntentScore: score,
+    firstScreenshotVerdict: `${persona} verdict`,
   };
 }
+
+test("buildReport has a first screenshot check section with one line per persona", () => {
+  const empty = { ...fakeResult("Silent", 1), firstScreenshotVerdict: "" };
+  const report = buildReport(
+    "A sample description",
+    [],
+    { descriptionKeywords: [], matched: [], missing: [], coverageRatio: 0 },
+    [fakeResult("Low", 2), fakeResult("High", 8), empty],
+  );
+
+  const start = report.indexOf("## First screenshot check");
+  const end = report.indexOf("## Persona critiques");
+  assert.ok(start !== -1 && start < end);
+  const section = report.slice(start, end);
+  const bullets = section.split("\n").filter((l) => l.startsWith("- "));
+  assert.deepEqual(bullets, [
+    "- **High** — High verdict",
+    "- **Low** — Low verdict",
+    "- **Silent** — (no verdict given)",
+  ]);
+});
 
 test("rankByInstallIntent orders highest score first", () => {
   const results = [fakeResult("A", 3), fakeResult("B", 9), fakeResult("C", 6)];
@@ -90,6 +112,7 @@ test("buildJsonReport ranks personas and includes keyword coverage", () => {
     json.personas.map((p) => p.persona),
     ["High", "Mid", "Low"],
   );
+  assert.equal(json.personas[0].firstScreenshotVerdict, "High verdict");
   assert.equal(json.keywordCoverage.coverageRatio, 0.5);
   assert.deepEqual(json.keywordCoverage.matched, [{ keyword: "text", occurrences: 1 }]);
   assert.deepEqual(json.keywordCoverage.missing, ["sample"]);

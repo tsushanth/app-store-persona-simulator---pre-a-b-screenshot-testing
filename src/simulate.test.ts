@@ -36,6 +36,7 @@ const validJson = JSON.stringify({
   rewrittenHeadline: "Dinner in 10 minutes",
   visualVariantSuggestion: "Show a parent cooking",
   installIntentScore: 7,
+  firstScreenshotVerdict: " Yes, the hero promises fast dinners. ",
 });
 
 test("simulatePersona parses a JSON reply and builds the prompt from inputs", async () => {
@@ -48,6 +49,7 @@ test("simulatePersona parses a JSON reply and builds the prompt from inputs", as
     rewrittenHeadline: "Dinner in 10 minutes",
     visualVariantSuggestion: "Show a parent cooking",
     installIntentScore: 7,
+    firstScreenshotVerdict: "Yes, the hero promises fast dinners.",
   });
   assert.equal(calls.length, 1);
   const prompt: string = calls[0].messages[0].content;
@@ -56,6 +58,8 @@ test("simulatePersona parses a JSON reply and builds the prompt from inputs", as
   assert.match(prompt, /Meal planner app/);
   assert.match(prompt, /Screenshot 1 OCR text:\n"""Plan meals"""/);
   assert.match(prompt, /Screenshot 2 OCR text:\n"""\(no text detected\)"""/);
+  assert.match(prompt, /Screenshot 1 is the hero screenshot/);
+  assert.match(prompt, /"firstScreenshotVerdict"/);
 });
 
 test("simulatePersona defaults missing fields and skips non-text blocks", async () => {
@@ -69,6 +73,7 @@ test("simulatePersona defaults missing fields and skips non-text blocks", async 
     rewrittenHeadline: "",
     visualVariantSuggestion: "",
     installIntentScore: 0,
+    firstScreenshotVerdict: "",
   });
 });
 
