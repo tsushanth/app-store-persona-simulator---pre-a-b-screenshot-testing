@@ -7,6 +7,7 @@ export interface PersonaSimulationResult {
   rewrittenHeadline: string;
   visualVariantSuggestion: string;
   installIntentScore: number;
+  firstScreenshotVerdict: string;
 }
 
 const MODEL = "claude-sonnet-4-5";
@@ -31,12 +32,16 @@ Here is the text visible in the app's screenshots (extracted via OCR, so it refl
 Apple's screenshot text indexing would also pick up):
 ${screenshotText}
 
+Screenshot 1 is the hero screenshot: it is what the shopper sees in search results before
+opening the listing, so it alone decides whether they stop scrolling.
+
 Respond ONLY with a JSON object (no markdown fences, no extra prose) with exactly these keys:
 {
   "critique": "2-4 sentences, in this persona's voice, on their first impression and whether the listing sells them on installing",
   "rewrittenHeadline": "a single rewritten headline/caption suggestion that would land better for this persona",
   "visualVariantSuggestion": "a plain-text description of one concrete change to the screenshots (not a generated image) that would better sell this persona",
-  "installIntentScore": <integer 1-10, this persona's honest likelihood of installing based on this listing as-is>
+  "installIntentScore": <integer 1-10, this persona's honest likelihood of installing based on this listing as-is>,
+  "firstScreenshotVerdict": "one sentence: seeing only Screenshot 1 in search results, would this persona stop scrolling, and why"
 }`;
 }
 
@@ -54,6 +59,7 @@ function parseResponse(raw: string, personaName: string): PersonaSimulationResul
     rewrittenHeadline: String(parsed.rewrittenHeadline ?? "").trim(),
     visualVariantSuggestion: String(parsed.visualVariantSuggestion ?? "").trim(),
     installIntentScore: Number(parsed.installIntentScore ?? 0),
+    firstScreenshotVerdict: String(parsed.firstScreenshotVerdict ?? "").trim(),
   };
 }
 
